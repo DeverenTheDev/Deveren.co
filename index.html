@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1b3263">
+  <meta name="referrer" content="no-referrer">
+  <title>Dedi Mystery</title>
+  <meta name="description" content="A co-op tactics game for up to six players, in your browser.">
+  <meta property="og:title" content="Dedi Mystery">
+  <meta property="og:description" content="A co-op tactics game for up to six players, in your browser.">
+  <meta property="og:image" content="https://deveren.co/fight.jpg">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 3 3'><path fill='%235ad1e6' d='M0 2h1v1H0z'/><path fill='%23ffd04a' d='M1 1h1v2H1z'/><path fill='%23ff7a59' d='M2 0h1v3H2z'/></svg>">
+  <style>
+    @font-face { font-family: Lexend; src: url(lexend.woff2); font-weight: 100 900; font-display: swap; }
+    @font-face { font-family: Oswald; src: url(oswald.woff2); font-weight: 200 700; font-display: swap; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; min-height: 100svh; display: flex; align-items: flex-end; padding: clamp(16px, 5vw, 72px); color: #f6f9ff; font: 17px/1.45 Lexend, Arial, sans-serif; background: #8dbf70 url(fight.jpg) 0 0 / cover no-repeat; }
+    /* The same frame as the windows in the game. */
+    main { width: 100%; max-width: 460px; margin: 3px; padding: 22px 24px 24px; background: #1b3263; box-shadow: 0 -3px #e8effc, 0 3px #e8effc, -3px 0 #e8effc, 3px 0 #e8effc; }
+    h1 { margin: 0 0 6px; font: 400 clamp(44px, 12vw, 64px)/1 Impact, Oswald, sans-serif; }
+    p { margin: 0; }
+    #state { margin: 16px 0; min-height: 1.45em; color: #b9c8e8; }
+    #state.open { color: #9df0ae; } #state.closed { color: #ffd04a; }
+    label { display: block; margin-bottom: 6px; font-weight: 600; }
+    .row { display: flex; gap: 10px; }
+    input { flex: 1; min-width: 0; height: 52px; padding: 0 12px; font: inherit; color: #101f42; background: #fff; border: 3px solid #2f5096; border-radius: 0; }
+    button { flex: none; height: 52px; padding: 0 22px; font: italic 600 22px/1 Oswald, 'Arial Narrow', sans-serif; color: #fff; background: #2b8a4b; border: 3px solid #e8effc; border-radius: 0; cursor: pointer; }
+    button:hover { background: #247540; }
+    :focus-visible { outline: 3px solid #ffd04a; outline-offset: 2px; }
+    @media (max-width: 600px) { body { background-size: auto 78vh; background-position: 4% 0; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Dedi Mystery</h1>
+    <p>A co-op tactics game for up to six players, in your browser.</p>
+    <p id="state" role="status">Checking if the game is open…</p>
+    <form id="join">
+      <label for="code">Join code</label>
+      <div class="row">
+        <input id="code" required autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+        <button>Join game</button>
+      </div>
+    </form>
+    <noscript><p>Turn on JavaScript to join the game.</p></noscript>
+  </main>
+  <script>
+    // Where the game runs. Everything in this file is public, so never write the join code here.
+    const GAME = 'https://desktop-dever.tailc0bd6b.ts.net';
+
+    const $ = id => document.getElementById(id);
+    const saved = { get() { try { return localStorage.getItem('code') || ''; } catch { return ''; } }, set(v) { try { localStorage.setItem('code', v); } catch { /* private mode */ } } };
+    let going = false; // came in through an invite link, so go to the game as soon as it is open
+
+    function join() {
+      let code = $('code').value.trim();
+      try { code = new URL(code).searchParams.get('code') || code; } catch { /* a plain code, not a pasted link */ }
+      if (!code) return;
+      saved.set(code);
+      location.href = `${GAME}/?code=${encodeURIComponent(code)}`;
+    }
+    $('join').onsubmit = e => { e.preventDefault(); join(); };
+    $('code').oninput = () => { going = false; };
+
+    // An invite link looks like deveren.co/#code. Browsers never send the part after # to the web host.
+    function invited() {
+      let code = location.hash.slice(1);
+      try { code = decodeURIComponent(code); } catch { /* use it as it is */ }
+      if (!code) return false;
+      history.replaceState(null, '', location.pathname);
+      $('code').value = code;
+      return going = true;
+    }
+    $('code').value = saved.get();
+    invited();
+
+    // The game is open if its style sheet loads. media="not all" keeps it from changing this page.
+    function look() {
+      const link = document.createElement('link');
+      let done = false;
+      const end = open => {
+        if (done) return;
+        done = true; clearTimeout(timer); link.remove();
+        $('state').className = open ? 'open' : 'closed';
+        $('state').textContent = open ? 'The game is open.' : going ? 'The game is closed. You will join when it opens.' : 'The game is closed right now.';
+        if (open && going) { going = false; return join(); }
+        setTimeout(look, open ? 60000 : 15000);
+      };
+      const timer = setTimeout(end, 10000, false);
+      link.rel = 'stylesheet'; link.media = 'not all'; link.href = `${GAME}/style.css?${Date.now()}`;
+      link.onload = () => end(true); link.onerror = () => end(false);
+      document.head.append(link);
+    }
+    look();
+    addEventListener('hashchange', () => { if (invited() && $('state').className === 'open') { going = false; join(); } });
+  </script>
+</body>
+</html>
